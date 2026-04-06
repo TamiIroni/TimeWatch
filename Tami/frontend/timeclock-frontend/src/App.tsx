@@ -7,6 +7,7 @@ import { ShiftHistoryPage } from './pages/ShiftHistoryPage';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { AdminEmployeesPage } from './pages/AdminEmployeesPage';
 import { AdminShiftsPage } from './pages/AdminShiftsPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 
 function App() {
   return (
@@ -14,6 +15,7 @@ function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
           <Route path="/dashboard" element={
             <ProtectedRoute><EmployeeDashboard /></ProtectedRoute>

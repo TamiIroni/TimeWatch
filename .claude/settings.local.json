@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet run:*)",
+      "Bash(npm run:*)",
+      "Bash(net start:*)",
+      "Bash(sc query:*)",
+      "Bash(curl:*)",
+      "Bash(Get-EventLog -LogName Application -Source \"MSSQLSERVER\" -Newest 5)",
+      "Bash(powershell -Command \"Get-EventLog -LogName Application -Source 'MSSQLSERVER' -Newest 5 | Select-Object TimeGenerated, EntryType, Message | Format-List\")",
+      "Bash(dotnet build:*)",
+      "Bash(dotnet restore:*)",
+      "Bash(dotnet test:*)",
+      "Bash(npm install:*)",
+      "Bash(npm test:*)"
+    ]
+  }
+}

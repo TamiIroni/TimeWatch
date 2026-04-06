@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createEmployee, forceCloseShift, getEmployeeStatus, getEmployees, getAllShifts } from '../api/adminApi';
+import { createEmployee, deleteEmployee, forceCloseShift, getEmployeeStatus, getEmployees, getAllShifts } from '../api/adminApi';
 
 export function useEmployeeStatus() {
   return useQuery({
@@ -20,6 +20,14 @@ export function useCreateEmployee() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: createEmployee,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['adminEmployees'] }),
+  });
+}
+
+export function useDeleteEmployee() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => deleteEmployee(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['adminEmployees'] }),
   });
 }

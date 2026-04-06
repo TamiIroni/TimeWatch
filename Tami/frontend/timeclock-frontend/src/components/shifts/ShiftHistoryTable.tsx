@@ -1,14 +1,18 @@
-import type { Shift } from '../../types';
+import type { Shift, Absence } from '../../types';
 import { formatZurichTime, formatDuration, isOvernightShift } from '../../utils';
 
+export type HistoryRow =
+  | { kind: 'shift'; data: Shift }
+  | { kind: 'absence'; data: Absence };
+
 interface Props {
-  shifts: Shift[];
+  rows: HistoryRow[];
   showEmployee?: boolean;
 }
 
-export function ShiftHistoryTable({ shifts, showEmployee = false }: Props) {
-  if (shifts.length === 0) {
-    return <p className="empty-state">No shifts found.</p>;
+export function ShiftHistoryTable({ rows, showEmployee = false }: Props) {
+  if (rows.length === 0) {
+    return <p className="empty-state">No records found.</p>;
   }
 
   return (
@@ -25,10 +29,32 @@ export function ShiftHistoryTable({ shifts, showEmployee = false }: Props) {
           </tr>
         </thead>
         <tbody>
-          {shifts.map((s) => {
+          {rows.map((row) => {
+            if (row.kind === 'absence') {
+              const a = row.data;
+              const dateLabel = new Intl.DateTimeFormat('en-CH', {
+                dateStyle: 'medium',
+              }).format(new Date(a.date));
+              const label = a.type === 'DayOff' ? '🏖 Day Off' : '🤒 Sick Day';
+              const badgeClass = a.type === 'DayOff' ? 'badge--info' : 'badge--warning';
+              return (
+                <tr key={`absence-${a.absenceId}`} className="row--absence">
+                  {showEmployee && <td>—</td>}
+                  <td>{dateLabel}</td>
+                  <td>—</td>
+                  <td>—</td>
+                  <td>{formatDuration(480)}</td>
+                  <td>
+                    <span className={`badge ${badgeClass}`}>{label}</span>
+                  </td>
+                </tr>
+              );
+            }
+
+            const s = row.data;
             const overnight = isOvernightShift(s.clockInTime, s.clockOutTime);
             return (
-              <tr key={s.shiftId} className={s.status === 'ForceClosed' ? 'row--warning' : ''}>
+              <tr key={`shift-${s.shiftId}`} className={s.status === 'ForceClosed' ? 'row--warning' : ''}>
                 {showEmployee && <td>{s.employeeName ?? `#${s.employeeId}`}</td>}
                 <td>
                   {new Intl.DateTimeFormat('en-CH', {

@@ -17,6 +17,15 @@ export interface Shift {
   durationMinutes?: number;
   status: 'Open' | 'Closed' | 'ForceClosed';
   forcedCloseReason?: string;
+  totalBreakMinutes: number;
+}
+
+export interface Break {
+  breakId: number;
+  shiftId: number;
+  startTime: string;
+  endTime?: string;
+  durationMinutes?: number;
 }
 
 export interface ZurichTime {
@@ -40,6 +49,14 @@ export interface ShiftSummary {
   averageMinutes: number;
 }
 
+export interface Absence {
+  absenceId: number;
+  employeeId: number;
+  date: string; // "YYYY-MM-DD"
+  type: 'DayOff' | 'SickDay';
+  createdAt: string;
+}
+
 export interface EmployeeStatus {
   employeeId: number;
   externalId: string;
@@ -48,4 +65,5 @@ export interface EmployeeStatus {
   isClockedIn: boolean;
   clockedInSince?: string;
   openShiftId?: number;
+  todayAbsenceType?: 'DayOff' | 'SickDay';
 }

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useShiftHistory } from '../hooks/useShifts';
-import { ShiftHistoryTable } from '../components/shifts/ShiftHistoryTable';
+import { useAbsenceHistory } from '../hooks/useAbsences';
+import { ShiftHistoryTable, type HistoryRow } from '../components/shifts/ShiftHistoryTable';
 
 export function ShiftHistoryPage() {
   const { logout } = useAuth();
@@ -10,16 +11,46 @@ export function ShiftHistoryPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
-  const { data, isLoading } = useShiftHistory({ page, from: from || undefined, to: to || undefined });
+  const { data: shiftData, isLoading: shiftsLoading } = useShiftHistory({ page, from: from || undefined, to: to || undefined });
+  const { data: absenceData, isLoading: absencesLoading } = useAbsenceHistory();
 
-  const totalPages = data ? Math.ceil(data.total / data.pageSize) : 1;
+  const isLoading = shiftsLoading || absencesLoading;
+
+  const rows = useMemo((): HistoryRow[] => {
+    const shiftRows: HistoryRow[] = (shiftData?.items ?? []).map(s => ({ kind: 'shift', data: s }));
+
+    // Filter absences to the same date range as the shift filter
+    const absences = absenceData?.items ?? [];
+    const fromDate = from ? new Date(from) : null;
+    const toDate = to ? new Date(to) : null;
+
+    const absenceRows: HistoryRow[] = absences
+      .filter(a => {
+        const d = new Date(a.date);
+        if (fromDate && d < fromDate) return false;
+        if (toDate && d > toDate) return false;
+        return true;
+      })
+      .map(a => ({ kind: 'absence', data: a }));
+
+    // Merge and sort newest first
+    const all = [...shiftRows, ...absenceRows];
+    all.sort((a, b) => {
+      const dateA = a.kind === 'shift' ? new Date(a.data.clockInTime) : new Date(a.data.date);
+      const dateB = b.kind === 'shift' ? new Date(b.data.clockInTime) : new Date(b.data.date);
+      return dateB.getTime() - dateA.getTime();
+    });
+    return all;
+  }, [shiftData, absenceData, from, to]);
+
+  const totalPages = shiftData ? Math.ceil(shiftData.total / shiftData.pageSize) : 1;
 
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-header__left">
           <Link to="/dashboard" className="btn btn--ghost btn--sm">← Back</Link>
-          <h1>My Shift History</h1>
+          <h1>My History</h1>
         </div>
         <button className="btn btn--ghost btn--sm" onClick={logout}>Sign Out</button>
       </header>
@@ -45,7 +76,7 @@ export function ShiftHistoryPage() {
           <div className="loading">Loading...</div>
         ) : (
           <>
-            <ShiftHistoryTable shifts={data?.items ?? []} />
+            <ShiftHistoryTable rows={rows} />
             {totalPages > 1 && (
               <div className="pagination">
                 <button

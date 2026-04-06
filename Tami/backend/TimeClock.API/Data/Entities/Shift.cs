@@ -13,4 +13,5 @@ public class Shift
     public DateTimeOffset UpdatedAt { get; set; }
 
     public Employee Employee { get; set; } = null!;
+    public ICollection<Break> Breaks { get; set; } = [];
 }

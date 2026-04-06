@@ -9,6 +9,8 @@ public class AppDbContext : DbContext
 
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Shift> Shifts => Set<Shift>();
+    public DbSet<Break> Breaks => Set<Break>();
+    public DbSet<Absence> Absences => Set<Absence>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
@@ -41,6 +43,37 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.EmployeeId)
              .HasFilter("[Status] = 'Open'")
              .HasDatabaseName("UX_Shifts_Employee_Open")
+             .IsUnique();
+        });
+
+        // Break — one open break per shift at a time
+        modelBuilder.Entity<Break>(e =>
+        {
+            e.HasKey(x => x.BreakId);
+            e.Property(x => x.StartTime).HasColumnType("datetimeoffset");
+            e.Property(x => x.EndTime).HasColumnType("datetimeoffset");
+            e.HasOne(x => x.Shift)
+             .WithMany(x => x.Breaks)
+             .HasForeignKey(x => x.ShiftId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.ShiftId)
+             .HasFilter("[EndTime] IS NULL")
+             .HasDatabaseName("UX_Breaks_Shift_Open")
+             .IsUnique();
+        });
+
+        // Absence — one absence per employee per day
+        modelBuilder.Entity<Absence>(e =>
+        {
+            e.HasKey(x => x.AbsenceId);
+            e.Property(x => x.Type).HasMaxLength(20);
+            e.Property(x => x.Date).HasColumnType("date");
+            e.HasOne(x => x.Employee)
+             .WithMany()
+             .HasForeignKey(x => x.EmployeeId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EmployeeId, x.Date })
+             .HasDatabaseName("UX_Absences_Employee_Date")
              .IsUnique();
         });
 

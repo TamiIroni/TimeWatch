@@ -8,7 +8,8 @@ public record ShiftDto(
     DateTimeOffset? ClockOutTime,
     int? DurationMinutes,
     string Status,
-    string? ForcedCloseReason
+    string? ForcedCloseReason,
+    int TotalBreakMinutes
 );
 
 public record ShiftSummaryDto(

@@ -30,14 +30,21 @@ public class ShiftService : IShiftService
 
     public async Task<ShiftDto> ClockInAsync(int employeeId)
     {
-        // Check for existing open shift (belt + suspenders — filtered index is the real guard)
+        // If already clocked in, treat the second clock-in as a clock-out
         var existing = await _db.Shifts
             .AnyAsync(s => s.EmployeeId == employeeId && s.Status == "Open");
 
         if (existing)
-            throw new ShiftConflictException("AlreadyClockedIn", "You are already clocked in.");
+            return await ClockOutAsync(employeeId);
 
         var now = await _timeService.GetZurichTimeAsync();
+        var today = DateOnly.FromDateTime(now.DateTime.DateTime);
+
+        // Block clock-in when the employee has a day-off or sick-day recorded today
+        var hasAbsence = await _db.Absences
+            .AnyAsync(a => a.EmployeeId == employeeId && a.Date == today);
+        if (hasAbsence)
+            throw new ShiftConflictException("AbsenceDay", "You cannot clock in on a day off or sick day.");
 
         var shift = new Shift
         {
@@ -56,8 +63,10 @@ public class ShiftService : IShiftService
         }
         catch (DbUpdateException)
         {
-            // Filtered unique index violation — race condition
-            throw new ShiftConflictException("AlreadyClockedIn", "You are already clocked in.");
+            // Filtered unique index violation — race condition: another request clocked in first.
+            // Detach the failed entity and redirect to clock-out.
+            _db.Entry(shift).State = EntityState.Detached;
+            return await ClockOutAsync(employeeId);
         }
 
         return MapShift(shift);
@@ -66,6 +75,7 @@ public class ShiftService : IShiftService
     public async Task<ShiftDto> ClockOutAsync(int employeeId)
     {
         var shift = await _db.Shifts
+            .Include(s => s.Breaks)
             .FirstOrDefaultAsync(s => s.EmployeeId == employeeId && s.Status == "Open");
 
         if (shift == null)
@@ -73,9 +83,21 @@ public class ShiftService : IShiftService
 
         var now = await _timeService.GetZurichTimeAsync();
 
+        // Auto-close any open break before clocking out
+        var openBreak = shift.Breaks.FirstOrDefault(b => b.EndTime == null);
+        if (openBreak != null)
+        {
+            openBreak.EndTime = now.DateTime;
+            openBreak.DurationMinutes = (int)(now.DateTime - openBreak.StartTime).TotalMinutes;
+            openBreak.UpdatedAt = now.DateTime;
+        }
+
+        var totalBreakMinutes = shift.Breaks.Sum(b => b.DurationMinutes ?? 0);
+        var grossMinutes = (int)(now.DateTime - shift.ClockInTime).TotalMinutes;
+
         shift.ClockOutTime = now.DateTime;
         shift.Status = "Closed";
-        shift.DurationMinutes = (int)(now.DateTime - shift.ClockInTime).TotalMinutes;
+        shift.DurationMinutes = Math.Max(0, grossMinutes - totalBreakMinutes);
         shift.UpdatedAt = now.DateTime;
 
         await _db.SaveChangesAsync();
@@ -86,6 +108,7 @@ public class ShiftService : IShiftService
     public async Task<ShiftDto?> GetCurrentShiftAsync(int employeeId)
     {
         var shift = await _db.Shifts
+            .Include(s => s.Breaks)
             .FirstOrDefaultAsync(s => s.EmployeeId == employeeId && s.Status == "Open");
 
         return shift == null ? null : MapShift(shift);
@@ -101,6 +124,7 @@ public class ShiftService : IShiftService
 
         var total = await query.CountAsync();
         var items = await query
+            .Include(s => s.Breaks)
             .OrderByDescending(s => s.ClockInTime)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -126,12 +150,20 @@ public class ShiftService : IShiftService
         var totalMinutes = shifts.Sum(s => s.DurationMinutes ?? 0);
         var count = shifts.Count;
 
+        // Add 8 hours (480 min) for each absence day within the period
+        var fromDate = DateOnly.FromDateTime(from.UtcDateTime);
+        var absenceCount = await _db.Absences
+            .CountAsync(a => a.EmployeeId == employeeId && a.Date >= fromDate);
+        totalMinutes += absenceCount * 480;
+
         return new ShiftSummaryDto(period, totalMinutes, count, count > 0 ? totalMinutes / count : 0);
     }
 
     public async Task<ShiftDto> ForceCloseAsync(int shiftId, int adminId, string reason)
     {
-        var shift = await _db.Shifts.FindAsync(shiftId)
+        var shift = await _db.Shifts
+            .Include(s => s.Breaks)
+            .FirstOrDefaultAsync(s => s.ShiftId == shiftId)
             ?? throw new NotFoundException("Shift not found.");
 
         if (shift.Status != "Open")
@@ -139,10 +171,21 @@ public class ShiftService : IShiftService
 
         var now = await _timeService.GetZurichTimeAsync();
 
+        var openBreak = shift.Breaks.FirstOrDefault(b => b.EndTime == null);
+        if (openBreak != null)
+        {
+            openBreak.EndTime = now.DateTime;
+            openBreak.DurationMinutes = (int)(now.DateTime - openBreak.StartTime).TotalMinutes;
+            openBreak.UpdatedAt = now.DateTime;
+        }
+
+        var totalBreakMinutes = shift.Breaks.Sum(b => b.DurationMinutes ?? 0);
+        var grossMinutes = (int)(now.DateTime - shift.ClockInTime).TotalMinutes;
+
         shift.ClockOutTime = now.DateTime;
         shift.Status = "ForceClosed";
         shift.ForcedCloseReason = reason;
-        shift.DurationMinutes = (int)(now.DateTime - shift.ClockInTime).TotalMinutes;
+        shift.DurationMinutes = Math.Max(0, grossMinutes - totalBreakMinutes);
         shift.UpdatedAt = now.DateTime;
 
         await _db.SaveChangesAsync();
@@ -152,7 +195,7 @@ public class ShiftService : IShiftService
 
     public async Task<PagedResult<ShiftDto>> GetAllShiftsAsync(int page, int pageSize, DateTimeOffset? from, DateTimeOffset? to)
     {
-        var query = _db.Shifts.Include(s => s.Employee).AsQueryable();
+        var query = _db.Shifts.Include(s => s.Employee).Include(s => s.Breaks).AsQueryable();
 
         if (from.HasValue) query = query.Where(s => s.ClockInTime >= from.Value);
         if (to.HasValue) query = query.Where(s => s.ClockInTime <= to.Value);
@@ -171,6 +214,7 @@ public class ShiftService : IShiftService
     {
         var cutoff = DateTimeOffset.UtcNow.AddHours(-16);
         var staleShifts = await _db.Shifts
+            .Include(s => s.Breaks)
             .Where(s => s.Status == "Open" && s.ClockInTime < cutoff)
             .ToListAsync();
 
@@ -182,10 +226,21 @@ public class ShiftService : IShiftService
 
         foreach (var shift in staleShifts)
         {
+            var openBreak = shift.Breaks.FirstOrDefault(b => b.EndTime == null);
+            if (openBreak != null)
+            {
+                openBreak.EndTime = now!.Value;
+                openBreak.DurationMinutes = (int)(now!.Value - openBreak.StartTime).TotalMinutes;
+                openBreak.UpdatedAt = now!.Value;
+            }
+
+            var totalBreakMinutes = shift.Breaks.Sum(b => b.DurationMinutes ?? 0);
+            var grossMinutes = (int)(now!.Value - shift.ClockInTime).TotalMinutes;
+
             shift.ClockOutTime = now!.Value;
             shift.Status = "ForceClosed";
             shift.ForcedCloseReason = "Auto-closed by system: shift open more than 16 hours";
-            shift.DurationMinutes = (int)(now!.Value - shift.ClockInTime).TotalMinutes;
+            shift.DurationMinutes = Math.Max(0, grossMinutes - totalBreakMinutes);
             shift.UpdatedAt = now!.Value;
         }
 
@@ -200,7 +255,8 @@ public class ShiftService : IShiftService
         s.ClockOutTime,
         s.DurationMinutes,
         s.Status,
-        s.ForcedCloseReason
+        s.ForcedCloseReason,
+        s.Breaks?.Sum(b => b.DurationMinutes ?? 0) ?? 0
     );
 }
 

@@ -18,43 +18,57 @@ export function EmployeeStatusGrid() {
       </div>
 
       <div className="status-grid__cards">
-        {employees?.map((emp) => (
-          <div
-            key={emp.employeeId}
-            className={`status-card ${emp.isClockedIn ? 'status-card--active' : 'status-card--idle'}`}
-          >
-            <div className="status-card__name">
-              {emp.firstName} {emp.lastName}
-            </div>
-            <div className="status-card__id">{emp.externalId}</div>
+        {employees?.map((emp) => {
+          const absenceClass = emp.todayAbsenceType === 'DayOff'
+            ? 'status-card--day-off'
+            : emp.todayAbsenceType === 'SickDay'
+              ? 'status-card--sick'
+              : emp.isClockedIn
+                ? 'status-card--active'
+                : 'status-card--idle';
 
-            {emp.isClockedIn && emp.clockedInSince ? (
-              <>
-                <div className="status-card__time">
-                  In since: {formatZurichTime(emp.clockedInSince)}
+          return (
+            <div
+              key={emp.employeeId}
+              className={`status-card ${absenceClass}`}
+            >
+              <div className="status-card__name">
+                {emp.firstName} {emp.lastName}
+              </div>
+              <div className="status-card__id">{emp.externalId}</div>
+
+              {emp.todayAbsenceType ? (
+                <div className="status-card__absence">
+                  {emp.todayAbsenceType === 'DayOff' ? 'Day Off' : 'Sick Day'}
                 </div>
-                <div className="status-card__elapsed">
-                  {formatDuration(elapsedMinutes(emp.clockedInSince))} elapsed
-                </div>
-                {emp.openShiftId && (
-                  <button
-                    className="btn btn--sm btn--warning"
-                    onClick={() =>
-                      setSelected({
-                        shiftId: emp.openShiftId!,
-                        name: `${emp.firstName} ${emp.lastName}`,
-                      })
-                    }
-                  >
-                    Force Close
-                  </button>
-                )}
-              </>
-            ) : (
-              <div className="status-card__time status-card__time--idle">Not clocked in</div>
-            )}
-          </div>
-        ))}
+              ) : emp.isClockedIn && emp.clockedInSince ? (
+                <>
+                  <div className="status-card__time">
+                    In since: {formatZurichTime(emp.clockedInSince)}
+                  </div>
+                  <div className="status-card__elapsed">
+                    {formatDuration(elapsedMinutes(emp.clockedInSince))} elapsed
+                  </div>
+                  {emp.openShiftId && (
+                    <button
+                      className="btn btn--sm btn--warning"
+                      onClick={() =>
+                        setSelected({
+                          shiftId: emp.openShiftId!,
+                          name: `${emp.firstName} ${emp.lastName}`,
+                        })
+                      }
+                    >
+                      Force Close
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="status-card__time status-card__time--idle">Not clocked in</div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {selected && (

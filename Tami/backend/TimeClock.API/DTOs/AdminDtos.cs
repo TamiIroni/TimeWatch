@@ -7,7 +7,8 @@ public record EmployeeStatusDto(
     string LastName,
     bool IsClockedIn,
     DateTimeOffset? ClockedInSince,
-    int? OpenShiftId
+    int? OpenShiftId,
+    string? TodayAbsenceType
 );
 
 public record CreateEmployeeRequest(

@@ -3,13 +3,31 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { LiveClock } from '../components/clock/LiveClock';
 import { ClockWidget } from '../components/clock/ClockWidget';
-import { useShiftSummary } from '../hooks/useShifts';
-import { formatDuration } from '../utils';
+import { useShiftSummary, useCurrentShift } from '../hooks/useShifts';
+import { useTodayAbsence, useSetDayOff, useSetSickDay, useDeleteTodayAbsence } from '../hooks/useAbsences';
+import { formatDuration, formatZurichTimeShort } from '../utils';
 
 export function EmployeeDashboard() {
   const { employee, logout } = useAuth();
   const [period, setPeriod] = useState<'week' | 'month'>('week');
   const { data: summary } = useShiftSummary(period);
+  const { data: currentShift } = useCurrentShift();
+  const { data: todayAbsence } = useTodayAbsence();
+  const setDayOff = useSetDayOff();
+  const setSickDay = useSetSickDay();
+  const deleteAbsence = useDeleteTodayAbsence();
+
+  function handleAbsenceToggle(type: 'DayOff' | 'SickDay') {
+    if (todayAbsence?.type === type) {
+      deleteAbsence.mutate();
+    } else if (type === 'DayOff') {
+      setDayOff.mutate();
+    } else {
+      setSickDay.mutate();
+    }
+  }
+
+  const absencePending = setDayOff.isPending || setSickDay.isPending || deleteAbsence.isPending;
 
   return (
     <div className="page">
@@ -33,7 +51,32 @@ export function EmployeeDashboard() {
       <main className="page-main">
         <section className="dashboard-clock">
           <LiveClock />
-          <ClockWidget />
+          <ClockWidget todayAbsence={todayAbsence} />
+        </section>
+
+        <section className="absence-section">
+          <h2 className="absence-section__title">Today's Status</h2>
+          <div className="absence-buttons">
+            <button
+              className={`btn btn--lg absence-btn ${todayAbsence?.type === 'DayOff' ? 'absence-btn--active-off' : 'btn--secondary'}`}
+              onClick={() => handleAbsenceToggle('DayOff')}
+              disabled={absencePending}
+            >
+              🏖 Day Off{todayAbsence?.type === 'DayOff' ? ' ✓' : ''}
+            </button>
+            <button
+              className={`btn btn--lg absence-btn ${todayAbsence?.type === 'SickDay' ? 'absence-btn--active-sick' : 'btn--secondary'}`}
+              onClick={() => handleAbsenceToggle('SickDay')}
+              disabled={absencePending}
+            >
+              🤒 Sick Day{todayAbsence?.type === 'SickDay' ? ' ✓' : ''}
+            </button>
+          </div>
+          {todayAbsence && (
+            <p className="absence-hint">
+              Click again to cancel your {todayAbsence.type === 'DayOff' ? 'day off' : 'sick day'}.
+            </p>
+          )}
         </section>
 
         {summary && (
@@ -71,6 +114,13 @@ export function EmployeeDashboard() {
                 </div>
                 <div className="summary-card__label">Avg. Shift</div>
               </div>
+            </div>
+
+            <div className={`shift-status-banner ${currentShift ? 'shift-status-banner--in' : 'shift-status-banner--out'}`}>
+              {currentShift
+                ? <>Clocked in since <strong>{formatZurichTimeShort(currentShift.clockInTime)}</strong></>
+                : <>Welcome, {employee?.firstName}! You haven't clocked in yet.</>
+              }
             </div>
           </section>
         )}

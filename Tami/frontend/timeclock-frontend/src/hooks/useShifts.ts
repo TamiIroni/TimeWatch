@@ -13,7 +13,11 @@ export function useClockIn() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: clockIn,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['currentShift'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['currentShift'] });
+      qc.invalidateQueries({ queryKey: ['shiftHistory'] });
+      qc.invalidateQueries({ queryKey: ['shiftSummary'] });
+    },
   });
 }
 

@@ -36,6 +36,21 @@ public class AuthController : ControllerBase
         return Ok(new { result.AccessToken, result.Employee });
     }
 
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest req)
+    {
+        await _auth.ForgotPasswordAsync(req.Email);
+        // Always return 200 to prevent email enumeration
+        return Ok(new { message = "If that email is registered, a reset code has been sent." });
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest req)
+    {
+        await _auth.ResetPasswordAsync(req.Email, req.Code, req.NewPassword);
+        return Ok(new { message = "Password updated successfully." });
+    }
+
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {

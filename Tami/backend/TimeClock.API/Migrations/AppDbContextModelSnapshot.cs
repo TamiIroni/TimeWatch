@@ -22,6 +22,76 @@ namespace TimeClock.API.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("TimeClock.API.Data.Entities.Absence", b =>
+                {
+                    b.Property<int>("AbsenceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AbsenceId"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("AbsenceId");
+
+                    b.HasIndex("EmployeeId", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Absences_Employee_Date");
+
+                    b.ToTable("Absences");
+                });
+
+            modelBuilder.Entity("TimeClock.API.Data.Entities.Break", b =>
+                {
+                    b.Property<int>("BreakId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BreakId"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("DurationMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("EndTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("ShiftId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("StartTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("BreakId");
+
+                    b.HasIndex("ShiftId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Breaks_Shift_Open")
+                        .HasFilter("[EndTime] IS NULL");
+
+                    b.ToTable("Breaks");
+                });
+
             modelBuilder.Entity("TimeClock.API.Data.Entities.AuditLog", b =>
                 {
                     b.Property<int>("AuditId")
@@ -95,6 +165,12 @@ namespace TimeClock.API.Migrations
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PasswordResetCode")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("PasswordResetCodeExpiry")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<bool>("RequirePasswordChange")
                         .HasColumnType("bit");
@@ -193,6 +269,28 @@ namespace TimeClock.API.Migrations
                     b.ToTable("Shifts");
                 });
 
+            modelBuilder.Entity("TimeClock.API.Data.Entities.Absence", b =>
+                {
+                    b.HasOne("TimeClock.API.Data.Entities.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("TimeClock.API.Data.Entities.Break", b =>
+                {
+                    b.HasOne("TimeClock.API.Data.Entities.Shift", "Shift")
+                        .WithMany("Breaks")
+                        .HasForeignKey("ShiftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Shift");
+                });
+
             modelBuilder.Entity("TimeClock.API.Data.Entities.RefreshToken", b =>
                 {
                     b.HasOne("TimeClock.API.Data.Entities.Employee", "Employee")
@@ -220,6 +318,11 @@ namespace TimeClock.API.Migrations
                     b.Navigation("RefreshTokens");
 
                     b.Navigation("Shifts");
+                });
+
+            modelBuilder.Entity("TimeClock.API.Data.Entities.Shift", b =>
+                {
+                    b.Navigation("Breaks");
                 });
 #pragma warning restore 612, 618
         }

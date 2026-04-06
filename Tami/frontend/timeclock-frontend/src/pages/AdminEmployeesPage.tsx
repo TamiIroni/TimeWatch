@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAdminEmployees, useCreateEmployee } from '../hooks/useAdmin';
+import { useAdminEmployees, useCreateEmployee, useDeleteEmployee } from '../hooks/useAdmin';
 
 export function AdminEmployeesPage() {
   const [page, setPage] = useState(1);
   const { data, isLoading } = useAdminEmployees(page);
   const createEmployee = useCreateEmployee();
+  const deleteEmployee = useDeleteEmployee();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', temporaryPassword: '', role: 'Employee' });
   const [formError, setFormError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const totalPages = data ? Math.ceil(data.total / data.pageSize) : 1;
 
@@ -22,6 +24,11 @@ export function AdminEmployeesPage() {
     } catch (err: any) {
       setFormError(err.response?.data?.message ?? 'Failed to create employee.');
     }
+  }
+
+  async function handleDelete(id: number) {
+    await deleteEmployee.mutateAsync(id);
+    setConfirmDeleteId(null);
   }
 
   return (
@@ -84,6 +91,7 @@ export function AdminEmployeesPage() {
                     <th>Name</th>
                     <th>Email</th>
                     <th>Role</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -96,6 +104,14 @@ export function AdminEmployeesPage() {
                         <span className={`badge badge--${emp.role === 'Admin' ? 'warning' : 'info'}`}>
                           {emp.role}
                         </span>
+                      </td>
+                      <td>
+                        <button
+                          className="btn btn--danger btn--sm"
+                          onClick={() => setConfirmDeleteId(emp.employeeId)}
+                        >
+                          Remove
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -116,6 +132,33 @@ export function AdminEmployeesPage() {
             )}
           </>
         )}
+
+        {confirmDeleteId !== null && (() => {
+          const emp = data?.items.find(e => e.employeeId === confirmDeleteId);
+          return (
+            <div className="modal-overlay">
+              <div className="modal">
+                <h3>Remove Employee</h3>
+                <p>
+                  Are you sure you want to remove <strong>{emp?.firstName} {emp?.lastName}</strong>?
+                  They will no longer be able to log in and will be removed from the list.
+                </p>
+                <div className="modal__actions">
+                  <button className="btn btn--ghost" onClick={() => setConfirmDeleteId(null)}>
+                    Cancel
+                  </button>
+                  <button
+                    className="btn btn--danger"
+                    disabled={deleteEmployee.isPending}
+                    onClick={() => handleDelete(confirmDeleteId)}
+                  >
+                    {deleteEmployee.isPending ? 'Removing...' : 'Remove'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </main>
     </div>
   );

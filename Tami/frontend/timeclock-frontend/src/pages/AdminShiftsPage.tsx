@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdminShifts } from '../hooks/useAdmin';
-import { ShiftHistoryTable } from '../components/shifts/ShiftHistoryTable';
+import { ShiftHistoryTable, type HistoryRow } from '../components/shifts/ShiftHistoryTable';
 import { exportShiftsCsv } from '../api/adminApi';
 
 export function AdminShiftsPage() {
@@ -61,7 +61,7 @@ export function AdminShiftsPage() {
           <div className="loading">Loading...</div>
         ) : (
           <>
-            <ShiftHistoryTable shifts={data?.items ?? []} showEmployee />
+            <ShiftHistoryTable rows={(data?.items ?? []).map(s => ({ kind: 'shift' as const, data: s }))} showEmployee />
             {totalPages > 1 && (
               <div className="pagination">
                 <button className="btn btn--sm btn--ghost" disabled={page === 1} onClick={() => setPage(p => p - 1)}>

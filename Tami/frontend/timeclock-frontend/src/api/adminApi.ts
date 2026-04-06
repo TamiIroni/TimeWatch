@@ -22,6 +22,10 @@ export async function createEmployee(data: {
   return res.data;
 }
 
+export async function deleteEmployee(id: number): Promise<void> {
+  await api.delete(`/api/admin/employees/${id}`);
+}
+
 export async function forceCloseShift(shiftId: number, reason: string): Promise<Shift> {
   const res = await api.post(`/api/admin/shifts/${shiftId}/force-close`, { reason });
   return res.data;

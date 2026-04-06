@@ -11,6 +11,8 @@ public class Employee
     public string Role { get; set; } = "Employee";
     public bool IsActive { get; set; } = true;
     public bool RequirePasswordChange { get; set; } = true;
+    public string? PasswordResetCode { get; set; }
+    public DateTimeOffset? PasswordResetCodeExpiry { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

@@ -1,21 +1,37 @@
 import { useState } from 'react';
 import { useClockIn, useClockOut, useCurrentShift } from '../../hooks/useShifts';
+import { useCurrentBreak, useStartBreak, useEndBreak } from '../../hooks/useBreaks';
 import { formatZurichTime } from '../../utils';
 import { ShiftProgressRing } from './ShiftProgressRing';
+import type { Absence } from '../../types';
 
-type WidgetState = 'idle' | 'clocked-in' | 'loading' | 'error';
+type WidgetState = 'idle' | 'clocked-in' | 'on-break' | 'loading' | 'error';
 
-export function ClockWidget() {
+interface Props {
+  todayAbsence?: Absence | null;
+}
+
+export function ClockWidget({ todayAbsence }: Props) {
   const { data: currentShift, isLoading: shiftLoading } = useCurrentShift();
+  const { data: currentBreak, isLoading: breakLoading } = useCurrentBreak();
   const clockIn = useClockIn();
   const clockOut = useClockOut();
+  const startBreak = useStartBreak();
+  const endBreak = useEndBreak();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isClockedIn = currentShift !== null && currentShift !== undefined;
+  const isOnBreak = isClockedIn && currentBreak !== null && currentBreak !== undefined;
+
+  const isLoading =
+    shiftLoading || breakLoading ||
+    clockIn.isPending || clockOut.isPending ||
+    startBreak.isPending || endBreak.isPending;
 
   const state: WidgetState =
-    shiftLoading || clockIn.isPending || clockOut.isPending ? 'loading'
+    isLoading ? 'loading'
     : errorMsg ? 'error'
+    : isOnBreak ? 'on-break'
     : isClockedIn ? 'clocked-in'
     : 'idle';
 
@@ -37,6 +53,37 @@ export function ClockWidget() {
     }
   }
 
+  async function handleStartBreak() {
+    setErrorMsg(null);
+    try {
+      await startBreak.mutateAsync();
+    } catch (err: any) {
+      setErrorMsg(err.response?.data?.message ?? 'Failed to start break.');
+    }
+  }
+
+  async function handleEndBreak() {
+    setErrorMsg(null);
+    try {
+      await endBreak.mutateAsync();
+    } catch (err: any) {
+      setErrorMsg(err.response?.data?.message ?? 'Failed to end break.');
+    }
+  }
+
+  if (todayAbsence) {
+    const label = todayAbsence.type === 'DayOff' ? '🏖 Day Off' : '🤒 Sick Day';
+    return (
+      <div className="clock-widget clock-widget--absent">
+        <div className="clock-widget__status">
+          <span className="status-dot status-dot--gray" />
+          <span>{label}</span>
+        </div>
+        <p className="clock-widget__absent-msg">Clock in is not available today.</p>
+      </div>
+    );
+  }
+
   return (
     <div className={`clock-widget clock-widget--${state}`}>
       {state === 'loading' && (
@@ -46,10 +93,15 @@ export function ClockWidget() {
         </div>
       )}
 
-      {(state === 'idle' || state === 'clocked-in') && (
+      {(state === 'idle' || state === 'clocked-in' || state === 'on-break') && (
         <>
           <div className="clock-widget__status">
-            {isClockedIn ? (
+            {isOnBreak ? (
+              <>
+                <span className="status-dot status-dot--amber" />
+                <span>On break</span>
+              </>
+            ) : isClockedIn ? (
               <>
                 <span className="status-dot status-dot--green" />
                 <span>Currently clocked in</span>
@@ -68,13 +120,26 @@ export function ClockWidget() {
               <p className="clock-widget__since">
                 Since: {formatZurichTime(currentShift.clockInTime)}
               </p>
+              {isOnBreak && currentBreak && (
+                <p className="clock-widget__break-since">
+                  Break since: {formatZurichTime(currentBreak.startTime)}
+                </p>
+              )}
             </>
+          )}
+
+          {isClockedIn && (
+            <button
+              className={`btn btn--sm ${isOnBreak ? 'btn--primary' : 'btn--secondary'} btn--full`}
+              onClick={isOnBreak ? handleEndBreak : handleStartBreak}
+            >
+              {isOnBreak ? 'End Break' : 'Start Break'}
+            </button>
           )}
 
           <button
             className={`btn btn--lg ${isClockedIn ? 'btn--danger' : 'btn--primary'}`}
             onClick={isClockedIn ? handleClockOut : handleClockIn}
-            disabled={false}
           >
             {isClockedIn ? 'Clock Out' : 'Clock In'}
           </button>

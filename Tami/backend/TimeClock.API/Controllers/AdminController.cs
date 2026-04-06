@@ -45,6 +45,13 @@ public class AdminController : ControllerBase
         return StatusCode(201, result);
     }
 
+    [HttpDelete("employees/{id}")]
+    public async Task<IActionResult> DeleteEmployee(int id)
+    {
+        await _admin.DeleteEmployeeAsync(id);
+        return NoContent();
+    }
+
     [HttpPost("shifts/{id}/force-close")]
     public async Task<IActionResult> ForceClose(int id, [FromBody] ForceCloseRequest req)
     {

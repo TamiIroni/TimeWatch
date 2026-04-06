@@ -10,28 +10,41 @@ public interface IAdminService
     Task<List<EmployeeStatusDto>> GetEmployeeStatusAsync();
     Task<PagedResult<EmployeeDto>> GetEmployeesAsync(int page, int pageSize);
     Task<EmployeeDto> CreateEmployeeAsync(CreateEmployeeRequest req);
+    Task DeleteEmployeeAsync(int id);
 }
 
 public class AdminService : IAdminService
 {
     private readonly AppDbContext _db;
+    private readonly ITimeService _timeService;
 
-    public AdminService(AppDbContext db)
+    public AdminService(AppDbContext db, ITimeService timeService)
     {
         _db = db;
+        _timeService = timeService;
     }
 
     public async Task<List<EmployeeStatusDto>> GetEmployeeStatusAsync()
     {
+        var now = await _timeService.GetZurichTimeAsync();
+        var today = DateOnly.FromDateTime(now.DateTime.DateTime);
+
         var employees = await _db.Employees
             .Where(e => e.IsActive && e.Role == "Employee")
             .Include(e => e.Shifts.Where(s => s.Status == "Open"))
             .OrderBy(e => e.LastName)
             .ToListAsync();
 
+        var employeeIds = employees.Select(e => e.EmployeeId).ToList();
+        var absences = await _db.Absences
+            .Where(a => a.Date == today && employeeIds.Contains(a.EmployeeId))
+            .ToListAsync();
+        var absenceMap = absences.ToDictionary(a => a.EmployeeId, a => a.Type);
+
         return employees.Select(e =>
         {
             var openShift = e.Shifts.FirstOrDefault();
+            absenceMap.TryGetValue(e.EmployeeId, out var absenceType);
             return new EmployeeStatusDto(
                 e.EmployeeId,
                 e.ExternalId,
@@ -39,15 +52,17 @@ public class AdminService : IAdminService
                 e.LastName,
                 openShift != null,
                 openShift?.ClockInTime,
-                openShift?.ShiftId
+                openShift?.ShiftId,
+                absenceType
             );
         }).ToList();
     }
 
     public async Task<PagedResult<EmployeeDto>> GetEmployeesAsync(int page, int pageSize)
     {
-        var total = await _db.Employees.CountAsync();
+        var total = await _db.Employees.Where(e => e.IsActive).CountAsync();
         var items = await _db.Employees
+            .Where(e => e.IsActive)
             .OrderBy(e => e.LastName)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -85,6 +100,27 @@ public class AdminService : IAdminService
             employee.EmployeeId, employee.ExternalId, employee.FirstName,
             employee.LastName, employee.Email, employee.Role, employee.RequirePasswordChange
         );
+    }
+
+    public async Task DeleteEmployeeAsync(int id)
+    {
+        var employee = await _db.Employees
+            .Include(e => e.Shifts.Where(s => s.Status == "Open"))
+            .Include(e => e.RefreshTokens)
+            .FirstOrDefaultAsync(e => e.EmployeeId == id)
+            ?? throw new NotFoundException($"Employee {id} not found.");
+
+        if (!employee.IsActive)
+            throw new NotFoundException($"Employee {id} not found.");
+
+        // Revoke all refresh tokens so they can't log in
+        foreach (var token in employee.RefreshTokens.Where(t => t.RevokedAt == null))
+            token.RevokedAt = DateTimeOffset.UtcNow;
+
+        employee.IsActive = false;
+        employee.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await _db.SaveChangesAsync();
     }
 }
 

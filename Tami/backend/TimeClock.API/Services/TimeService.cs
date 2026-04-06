@@ -77,7 +77,7 @@ public class TimeService : ITimeService
 
         // Parse and attach +01:00 or +02:00 based on DST
         var offset = dstActive ? TimeSpan.FromHours(2) : TimeSpan.FromHours(1);
-        var dt = DateTime.Parse(dateTimeStr, null, System.Globalization.DateTimeStyles.AssumeUniversal);
+        var dt = DateTime.Parse(dateTimeStr, null, System.Globalization.DateTimeStyles.None);
         var dto = new DateTimeOffset(dt, offset);
 
         return new ZurichTimeResult(dto, dstActive, "timeapi.io");

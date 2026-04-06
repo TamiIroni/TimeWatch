@@ -22,7 +22,8 @@ public class ShiftsController : ControllerBase
     public async Task<IActionResult> ClockIn()
     {
         var shift = await _shifts.ClockInAsync(GetEmployeeId());
-        return StatusCode(201, shift);
+        // Returns 201 for a new clock-in, 200 when auto-redirected to clock-out
+        return shift.Status == "Open" ? StatusCode(201, shift) : Ok(shift);
     }
 
     [HttpPost("clock-out")]
